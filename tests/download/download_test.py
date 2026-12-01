@@ -279,3 +279,56 @@ def test_download_feature_with_filter_unsupported_coll(
         "No support for downloading individual files in "
         f"{mock_feature['Collection']} products"
     ) in caplog.text
+
+
+def test_download_feature_overwrite_existing(mocker: Any, tmp_path: Path) -> None:
+    title = "S2B_MSIL1C_20241209T162609_N0511_R040_T17UPV_20241209T195414.SAFE"
+    mock_feature = {
+        "Id": "a6215824-704b-46d7-a2ec-efea4e468668",
+        "Name": title,
+        "ContentLength": 1000,
+        "Online": True,
+    }
+    mocker.patch("cdsetool.download.download_file", mock_download_file)
+
+    final_dir = tmp_path / "test_download_feature_overwrite"
+    final_dir.mkdir()
+    existing_file = final_dir / f"{title}.zip"
+    existing_file.write_bytes(b"old data")
+
+    filename = download_feature(
+        mock_feature, str(final_dir), {"overwrite_existing": True}
+    )
+    assert filename == f"{title}.zip"
+    assert existing_file.read_bytes() == b"dummy data"
+
+
+def test_download_feature_with_filter_overwrite_existing(
+    mocker: Any, tmp_path: Path
+) -> None:
+    options = {"filter_pattern": "*.jp2", "overwrite_existing": True}
+    title = "S2B_MSIL1C_20241209T162609_N0511_R040_T17UPV_20241209T195414.SAFE"
+    mock_feature = {
+        "Id": "a6215824-704b-46d7-a2ec-efea4e468668",
+        "Name": title,
+        "ContentLength": 1000,
+        "Online": True,
+        "Collection": "SENTINEL-2",
+    }
+    mocker.patch(
+        "cdsetool.download.filter_files",
+        return_value=[Path("./GRANULE/file1.jp2"), Path("./GRANULE/file2.jp2")],
+    )
+    mocker.patch("cdsetool.download.download_file", mock_download_file)
+
+    final_dir = tmp_path / "test_download_feature_filter_overwrite"
+    existing_granule = final_dir / title / "GRANULE"
+    existing_granule.mkdir(parents=True)
+    (existing_granule / "file1.jp2").write_bytes(b"old data")
+    (existing_granule / "stale.jp2").write_bytes(b"stale data")
+
+    product_name = download_feature(mock_feature, str(final_dir), options)
+    assert product_name == title
+    assert (existing_granule / "file1.jp2").read_bytes() == b"dummy data"
+    assert (existing_granule / "file2.jp2").read_bytes() == b"dummy data"
+    assert not (existing_granule / "stale.jp2").exists()

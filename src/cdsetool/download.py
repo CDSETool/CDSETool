@@ -196,7 +196,9 @@ def download_feature(  # pylint: disable=too-many-return-statements
         # Move downloaded files to output dir
         if download_full or filtered_files:
             os.makedirs(path, exist_ok=True)
-            shutil.move(temp_file if download_full else temp_product_path, path)
+            if not download_full and os.path.isdir(result_path):
+                shutil.rmtree(result_path)
+            shutil.move(temp_file if download_full else temp_product_path, result_path)
 
     return filename if download_full else title
 
